@@ -1,0 +1,58 @@
+ <!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>TimeSlice Pro</title>
+    <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 50px; }
+        input, button { margin: 10px; padding: 10px; }
+    </style>
+</head>
+<body>
+    <h1>TimeSlice Effect (BorisFX Style)</h1>
+    <input type="file" id="uploader" accept="video/*" />
+    <br>
+    Slices: <input type="number" id="slices" value="10">
+    Offset: <input type="number" id="offset" value="5">
+    <br>
+    <button id="btn">Renderizar e Baixar</button>
+    <p id="status">Pronto.</p>
+
+    <script>
+        const { createFFmpeg, fetchFile } = FFmpeg;
+        const ffmpeg = createFFmpeg({ log: true });
+
+        document.getElementById('btn').onclick = async () => {
+            const status = document.getElementById('status');
+            const slices = document.getElementById('slices').value;
+            const offset = document.getElementById('offset').value;
+            
+            if (!ffmpeg.isLoaded()) await ffmpeg.load();
+            
+            const file = document.getElementById('uploader').files[0];
+            ffmpeg.FS('writeFile', 'in.mp4', await fetchFile(file));
+
+            status.innerText = "Processando... aguarde na tela.";
+            
+            let filter = "";
+            for(let i = 0; i < slices; i++) {
+                filter += `[0:v]crop=iw:ih/${slices}:0:${i}*ih/${slices},setpts=PTS-STARTPTS+${i*offset}/TB[v${i}];`;
+            }
+            let vstack = "";
+            for(let i = 0; i < slices; i++) vstack += `[v${i}]`;
+            filter += `${vstack}vstack=inputs=${slices}`;
+
+            await ffmpeg.run('-i', 'in.mp4', '-filter_complex', filter, '-c:v', 'libx264', '-crf', '18', 'out.mp4');
+            
+            const data = ffmpeg.FS('readFile', 'out.mp4');
+            const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+            
+            const a = document.createElement('a');
+            a.href = url; a.download = 'timeslice_render.mp4'; a.click();
+            status.innerText = "Concluído!";
+        };
+    </script>
+</body>
+</html>
+
